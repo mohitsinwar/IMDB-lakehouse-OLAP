@@ -1,0 +1,10 @@
+data/raw/*
+data/lake/*
+!data/raw/.gitkeep
+!data/lake/.gitkeep
+*.tsv.gz
+__pycache__/
+*.pyc
+.env
+.venv/
+kaggle.json

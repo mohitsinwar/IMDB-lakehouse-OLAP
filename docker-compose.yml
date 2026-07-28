@@ -1,0 +1,62 @@
+services:
+  spark-master:
+    image: apache/spark:3.5.3
+    container_name: spark-master
+    user: root
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    ports:
+      - "8080:8080"   # Spark master Web UI
+      - "7077:7077"   # Spark master RPC port
+    volumes:
+      - ./jobs:/opt/spark/jobs
+      - ./data:/opt/spark/data
+    networks:
+      - lakehouse
+
+  spark-worker:
+    image: apache/spark:3.5.3
+    container_name: spark-worker
+    user: root
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    environment:
+      - SPARK_WORKER_MEMORY=3G
+      - SPARK_WORKER_CORES=2
+    depends_on:
+      - spark-master
+    volumes:
+      - ./jobs:/opt/spark/jobs
+      - ./data:/opt/spark/data
+    networks:
+      - lakehouse
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.3
+    container_name: clickhouse
+    environment:
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_PASSWORD: "your_password"  # Set a secure password for the default user
+      CLICKHOUSE_DB: default
+    ports:
+      - "8123:8123"   # HTTP interface (used by clickhouse-connect)
+      - "9000:9000"   # native TCP interface (used by clickhouse-client)
+    volumes:
+      # DDL files here are auto-executed by the official image on first boot
+      - ./olap/ddl:/docker-entrypoint-initdb.d
+      # Mount the parquet lake so ClickHouse can read it directly with file()
+      # instead of shipping rows through a Python client — this is the
+      # difference between a "loader" and a network-bound ETL step.
+      - ./data/lake:/var/lib/clickhouse/user_files/lake
+      - clickhouse-data:/var/lib/clickhouse
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    networks:
+      - lakehouse
+
+networks:
+  lakehouse:
+    driver: bridge
+
+volumes:
+  clickhouse-data:
